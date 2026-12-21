@@ -10,10 +10,27 @@ const departmentRoute = require("./routes/DepartmentRoute");
 
 dotenv.config();
 const app = express();
-const PORT = process.env.PORT || 3000;
+const DEFAULT_PORT = 5000;
 
-//  Connect to MongoDB database
-conectDB();
+const validateEnvironment = (env = process.env) => {
+  const requiredVariables = ["MONGO_URI", "SECRET_KEY"];
+  const missingVariables = requiredVariables.filter(
+    (name) => typeof env[name] !== "string" || env[name].trim() === ""
+  );
+
+  if (missingVariables.length > 0) {
+    throw new Error(
+      `Missing required environment variables: ${missingVariables.join(", ")}`
+    );
+  }
+
+  const port = Number(env.PORT || DEFAULT_PORT);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error("PORT must be an integer between 1 and 65535.");
+  }
+
+  return { port };
+};
 
 //  Middleware setup
 app.use(express.json());
@@ -43,7 +60,20 @@ app.use((err, req, res, next) => {
   res.status(500).json({ message: "Internal Server Error" });
 });
 
-// Start the server
-app.listen(PORT, () => {
-  console.log(`Server is running on port ${PORT}`);
-});
+// Start the server only when this file is executed directly.
+const startServer = () => {
+  const { port } = validateEnvironment();
+
+  // Preserve the existing database connection behavior.
+  conectDB();
+
+  return app.listen(port, () => {
+    console.log(`Server is running on port ${port}`);
+  });
+};
+
+if (require.main === module) {
+  startServer();
+}
+
+module.exports = { app, startServer, validateEnvironment };

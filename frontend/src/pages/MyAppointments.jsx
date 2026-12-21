@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { X } from 'lucide-react'
 import { toast } from "react-toastify";
+import { API_BASE_URL, apiUrl } from '../config/api';
 
 function MyAppointments() {
   const [appointments, setAppointments] = useState([])
@@ -13,7 +14,7 @@ function MyAppointments() {
     const fetchAppointmens = async()=> {
   try {
         const token = localStorage.getItem("token")
-        const res = await fetch("http://localhost:5000/appointment/getAppointments",{
+        const res = await fetch(apiUrl("/appointment/getAppointments"),{
           headers:{Authorization: `Bearer ${token}`}
 
         })
@@ -35,7 +36,7 @@ function MyAppointments() {
   const cancelAppointment = async(id) => {
     try {
       const token = localStorage.getItem("token")
-      const res = await fetch(`http://localhost:5000/appointment/cancelAppointment/${id}`,{
+      const res = await fetch(apiUrl(`/appointment/cancelAppointment/${id}`),{
          method: "DELETE",
          headers: { 
           Authorization: `Bearer ${token}`,
@@ -75,7 +76,7 @@ function MyAppointments() {
                   <div className='flex  items-center gap-4'>
 
 
-                    <img className='w-20 h-20 rounded-full object-cover border' src={`http://localhost:5000/uploads/${app?.doctor?.image}`} alt=''/>
+                    <img className='w-20 h-20 rounded-full object-cover border' src={`${API_BASE_URL}/uploads/${app?.doctor?.image}`} alt=''/>
 
                   <div>
 

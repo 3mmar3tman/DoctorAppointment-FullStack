@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react'
+import { apiUrl } from '../config/api'
 
 function Stats() {
 
@@ -7,9 +8,9 @@ function Stats() {
     useEffect(()=>{
         const fetchStats= async()=>{
             try {
-                const doctorsStats= await fetch("http://localhost:5000/doctor/count")
+                const doctorsStats= await fetch(apiUrl("/doctor/count"))
 
-                const departmentsStats= await fetch("http://localhost:5000/department/count")
+                const departmentsStats= await fetch(apiUrl("/department/count"))
 
                 const  doctorsData = await doctorsStats.json()
 
