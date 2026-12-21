@@ -1,5 +1,6 @@
 import React, { useContext, useState } from "react";
 import { AuthContext } from "../context/AuthContext";
+import { apiUrl } from "../config/api";
 import { toast } from "react-toastify";
 
 function AddDoctor() {
@@ -40,7 +41,7 @@ function AddDoctor() {
       formData.append("description", form.description);
       if (form.image) formData.append("image", form.image);
 
-      const res = await fetch("http://localhost:5000/doctor/addDoctors", {
+      const res = await fetch(apiUrl("/doctor/addDoctors"), {
         method: "POST",
         headers: { Authorization: `Bearer ${token}` },
         body: formData,

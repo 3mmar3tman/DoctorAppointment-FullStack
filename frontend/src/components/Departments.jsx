@@ -1,11 +1,12 @@
 import React from 'react'
 import { useState,useEffect } from 'react';
+import { apiUrl } from '../config/api';
 function Departments() {
     const [departments, setDepartments] = useState([]);
     const [activeTab,setActiveTab] = useState(null);
 
     useEffect(()=>{
-        fetch("http://localhost:5000/department/allDepartment")
+        fetch(apiUrl("/department/allDepartment"))
         .then(res=>res.json())
         .then(data=>{
             setDepartments(data);

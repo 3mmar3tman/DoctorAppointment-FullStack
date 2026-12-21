@@ -1,6 +1,7 @@
 import React from 'react'
 import { useState, useEffect,useContext } from 'react';
 import { AuthContext } from '../context/AuthContext';
+import { apiUrl } from '../config/api';
 
 function AddAppointment() {
     const [doctors, setDoctors] = useState([]);
@@ -13,7 +14,7 @@ function AddAppointment() {
     useEffect(() => {
         const fetchDoctors = async () => {
             try {
-                const response = await fetch('http://localhost:5000/doctor/allDoctors');
+                const response = await fetch(apiUrl('/doctor/allDoctors'));
                 const data = await response.json();
                  console.log("Doctors data:", data);
                 setDoctors(data);
@@ -35,7 +36,7 @@ function AddAppointment() {
         const token = localStorage.getItem("token");
         console.log("Token:", token);
         try {
-            const response = await fetch('http://localhost:5000/appointment/bookAppointment', {
+            const response = await fetch(apiUrl('/appointment/bookAppointment'), {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json',"Authorization": `Bearer ${token}`  },
                 body: JSON.stringify(form)
