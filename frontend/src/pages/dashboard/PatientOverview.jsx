@@ -8,6 +8,7 @@ import Card from "../../components/ui/Card";
 import { EmptyState, ErrorState, LoadingState } from "../../components/ui/Feedback";
 import { AuthContext } from "../../context/AuthContext";
 import useAppointments from "../../hooks/useAppointments";
+import { normalizeAppointmentStatus } from "../../utils/appointmentStatus";
 import { formatAppointmentDate, isUpcomingAppointment, sortAppointmentsByDate } from "../../utils/dates";
 
 export default function PatientOverview() {
@@ -36,7 +37,7 @@ export default function PatientOverview() {
             <div className="mb-5 flex items-center justify-between"><div><h2 className="text-xl font-extrabold text-navy-800">Upcoming appointments</h2><p className="mt-1 text-sm text-muted">Your next scheduled requests by preferred date.</p></div>{appointments.length > 0 && <Link to="/dashboard/appointments" className="hidden items-center gap-2 rounded text-sm font-bold text-medical-600 hover:text-teal-600 sm:inline-flex">View all<ArrowRight className="h-4 w-4" /></Link>}</div>
             {upcoming.length === 0 ? <EmptyState icon={CalendarDays} title="No upcoming appointments" description={appointments.length ? "Your current appointment history has no upcoming dates." : "When you request an appointment, it will appear here."} action={<Button to="/add-appointment">Find a time to visit</Button>} /> : (
               <div className="space-y-4">
-                {upcoming.slice(0, 3).map((appointment) => <Link to="/dashboard/appointments" key={appointment._id} className="surface-card flex flex-col gap-4 p-5 transition hover:border-teal-500/40 hover:shadow-lift sm:flex-row sm:items-center"><DoctorImage doctor={appointment.doctor} className="h-16 w-16 shrink-0 rounded-xl object-top" iconClassName="h-7 w-7" /><div className="min-w-0 flex-1"><h3 className="font-extrabold text-navy-800">{appointment.doctor ? `Dr. ${appointment.doctor.name}` : "Doctor profile unavailable"}</h3><p className="mt-1 text-sm text-muted">{appointment.doctor?.specialty || "Specialty unavailable"}</p></div><div className="sm:text-right"><p className="text-sm font-bold text-navy-800">{formatAppointmentDate(appointment.date)}</p><div className="mt-2"><AppointmentStatus date={appointment.date} /></div></div></Link>)}
+                {upcoming.slice(0, 3).map((appointment) => <Link to="/dashboard/appointments" key={appointment._id} className="surface-card flex flex-col gap-4 p-5 transition hover:border-teal-500/40 hover:shadow-lift sm:flex-row sm:items-center"><DoctorImage doctor={appointment.doctor} className="h-16 w-16 shrink-0 rounded-xl object-top" iconClassName="h-7 w-7" /><div className="min-w-0 flex-1"><h3 className="font-extrabold text-navy-800">{appointment.doctor ? `Dr. ${appointment.doctor.name}` : "Doctor profile unavailable"}</h3><p className="mt-1 text-sm text-muted">{appointment.doctor?.specialty || "Specialty unavailable"}</p></div><div className="sm:text-right"><p className="text-sm font-bold text-navy-800">{formatAppointmentDate(appointment.date)}</p><div className="mt-2"><AppointmentStatus status={normalizeAppointmentStatus(appointment.status)} /></div></div></Link>)}
               </div>
             )}
           </section>

@@ -4,6 +4,7 @@ const tones = {
   navy: "bg-navy-50 text-navy-700 ring-navy-500/20",
   gray: "bg-slate-100 text-slate-600 ring-slate-500/20",
   amber: "bg-amber-50 text-amber-700 ring-amber-500/20",
+  red: "bg-red-50 text-red-700 ring-red-500/20",
 };
 
 export default function Badge({ children, tone = "teal", className = "" }) {

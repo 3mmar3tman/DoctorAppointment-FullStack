@@ -101,6 +101,8 @@ test("booking accepts valid boundary input and preserves ownership and response"
   assert.equal(createdAppointment.user, USER_ID);
   assert.equal(createdAppointment.doctor, DOCTOR_ID);
   assert.equal(createdAppointment.reason, reason);
+  assert.equal(createdAppointment.status, "pending");
+  assert.equal(response.body.status, "pending");
   assert.equal(createdAppointment.date instanceof Date, true);
   assert.equal(
     createdAppointment.date.toISOString(),
@@ -271,7 +273,8 @@ test("booking persistence failures use the safe centralized 500 response", async
 });
 
 test("cancellation rejects invalid IDs before querying the database", async (t) => {
-  const remove = t.mock.method(Appointment, "findOneAndDelete", async () => null);
+  const find = t.mock.method(Appointment, "findOne", async () => null);
+  const update = t.mock.method(Appointment, "findOneAndUpdate", async () => null);
 
   const response = await request(
     "/appointment/cancelAppointment/not-an-object-id",
@@ -280,7 +283,8 @@ test("cancellation rejects invalid IDs before querying the database", async (t) 
 
   assert.equal(response.status, 400);
   assert.deepEqual(response.body, { message: "Appointment ID is invalid." });
-  assert.equal(remove.mock.callCount(), 0);
+  assert.equal(find.mock.callCount(), 0);
+  assert.equal(update.mock.callCount(), 0);
 });
 
 test("appointment listing database failures use the safe centralized 500 response", async (t) => {

@@ -99,6 +99,119 @@ The built-in browser allowlist contains `http://localhost:3000` and `http://127.
 
 Only authenticated admins can create doctors and upload images. JPEG, PNG, and WebP signatures are verified against the declared MIME type, with a 2 MB file limit and bounded multipart fields. Filenames and extensions are generated on the server, and failed validation or persistence removes newly written files. Existing and new images remain publicly readable at `/uploads/<filename>`. Department image upload remains deferred.
 
+## Appointment lifecycle and administration
+
+### Appointment statuses
+
+Appointments have a lifecycle `status` with four supported values:
+
+| Status | Meaning | Allowed next statuses |
+| --- | --- | --- |
+| `pending` | New request awaiting review (the default) | `confirmed`, `cancelled` |
+| `confirmed` | Accepted by an administrator | `completed`, `cancelled` |
+| `completed` | Visit finished; terminal | None |
+| `cancelled` | Cancelled by the patient or an administrator; terminal | None |
+
+New appointments are always stored with `pending`, and any `status` supplied during booking is ignored. Legacy appointment records that have no stored `status` (or an empty/null value) are treated as `pending` by listings, filters, statistics, cancellation, and status updates. No database migration is required; legacy records are normalized to `pending` in API responses and remain eligible for lifecycle actions. Invalid or unsupported status values are rejected.
+
+### Patient cancellation
+
+`DELETE /appointment/cancelAppointment/:id` requires an authenticated **patient** token (`role: "user"`). Patients can cancel only their own appointments, and only while the appointment is `pending` or `confirmed`. Cancellation updates the record to `cancelled` instead of deleting it, so the appointment remains visible in history. The ownership and status filters are applied atomically during the update to reduce race conditions.
+
+- `200`: `{ "message": "Appointment cancelled successfully", "appointment": { ... "status": "cancelled" } }`
+- `400`: invalid appointment id, before any database query
+- `401` / `403`: missing/expired token or non-patient role
+- `404`: `{ "message": "Appointment not found or not authorized" }` — used for both nonexistent appointments and appointments owned by another patient so existence is not leaked
+- `409`: `{ "message": "Only pending or confirmed appointments can be cancelled." }` for `completed`, already `cancelled`, or repeated cancellation; concurrent status changes return a safe conflict asking the client to refresh
+
+`GET /appointment/getAppointments` keeps returning the authenticated user's appointments, now with a normalized `status` field (`pending` for legacy records). Booking (`POST /appointment/bookAppointment`) creates `pending` appointments with `201` in the existing response shape.
+
+### Admin appointment operations
+
+All admin appointment endpoints require an authenticated **admin** token. Query parameters and request bodies are validated, unsafe/NoSQL-style parameter names are rejected, search input is treated as literal text rather than a regular expression, and unexpected database errors use the centralized safe `500` response.
+
+#### List, filter, search, and paginate
+
+`GET /appointment/admin/appointments`
+
+| Query parameter | Rules |
+| --- | --- |
+| `page` | Positive integer, default `1` |
+| `limit` | Integer from `1` to `50`, default `10` |
+| `status` | `pending`, `confirmed`, `completed`, or `cancelled`; omit or use `all` for no status filter. `pending` includes legacy appointments without a stored status. |
+| `doctor` | Doctor object id (24 hexadecimal characters) |
+| `date` | Calendar date (`YYYY-MM-DD`) or accepted date-time; filtered by the `Africa/Cairo` calendar day, matching booking timezone behavior |
+| `search` | Up to 100 characters; case-insensitive literal match against patient name/email, doctor name/specialty, appointment reason, or appointment id when it is a valid object id |
+
+Response:
+
+```json
+{
+  "appointments": [
+    {
+      "_id": "…",
+      "user": { "_id": "…", "name": "Patient Name", "email": "patient@example.com" },
+      "doctor": { "_id": "…", "name": "Doctor Name", "specialty": "Cardiology" },
+      "date": "2099-01-15T00:00:00.000Z",
+      "reason": "Consultation",
+      "status": "pending"
+    }
+  ],
+  "pagination": { "page": 1, "limit": 10, "total": 1, "totalPages": 1 }
+}
+```
+
+Results are sorted by appointment date descending, then id descending. The response keeps the `{ appointments, pagination }` contract, and `pagination` always includes `page`, `limit`, `total`, and `totalPages`.
+
+#### Status statistics
+
+`GET /appointment/admin/appointments/stats`
+
+Returns counts for every lifecycle status. The `pending` count includes legacy appointments missing a stored status, and `total` counts all appointments.
+
+```json
+{ "total": 10, "pending": 4, "confirmed": 2, "completed": 1, "cancelled": 3 }
+```
+
+#### Update status
+
+`PATCH /appointment/admin/appointments/:id/status`
+
+Request body: `{ "status": "confirmed" }`. Only the transitions in the lifecycle table are allowed; setting the same status or moving backwards/out of a terminal state is rejected.
+
+- `200`: `{ "message": "Appointment status updated successfully", "appointment": { ... } }`
+- `400`: invalid appointment id, non-object body, or unsupported status value
+- `401` / `403`: missing/expired token or non-admin role
+- `404`: `{ "message": "Appointment not found" }`
+- `409`: `{ "message": "Invalid status transition from pending to completed." }` for a disallowed transition, or a safe conflict message when the status changed concurrently
+
+Example requests:
+
+```bash
+# Patient cancels their own pending or confirmed appointment
+curl -X DELETE http://localhost:5000/appointment/cancelAppointment/<APPOINTMENT_ID> \
+  -H "Authorization: Bearer <PATIENT_TOKEN>"
+
+# Admin filters pending appointments (including legacy pending), searches, and paginates
+curl "http://localhost:5000/appointment/admin/appointments?status=pending&search=cardiology&page=1&limit=10" \
+  -H "Authorization: Bearer <ADMIN_TOKEN>"
+
+# Admin confirms a pending appointment
+curl -X PATCH http://localhost:5000/appointment/admin/appointments/<APPOINTMENT_ID>/status \
+  -H "Authorization: Bearer <ADMIN_TOKEN>" \
+  -H "Content-Type: application/json" \
+  -d '{"status":"confirmed"}'
+
+# Admin appointment counts
+curl http://localhost:5000/appointment/admin/appointments/stats \
+  -H "Authorization: Bearer <ADMIN_TOKEN>"
+```
+
+### Frontend appointment management
+
+- Patients see lifecycle status badges on `/my-appointments` and `/dashboard/appointments`, can cancel only `pending` or `confirmed` appointments after an explicit confirmation dialog, see loading/submission protection while the request is in flight, and receive API/auth error handling.
+- Administrators manage appointments at `/admin/appointments` (linked from the admin navigation and overview). The page shows lifecycle statistics, status filter tabs, search and date filters, server-side pagination, appointment details, and only the valid lifecycle actions for the selected appointment, each requiring confirmation. Changes refresh both the list and statistics.
+
 ## Development
 
 Start the backend on port 5000:

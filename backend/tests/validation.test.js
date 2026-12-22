@@ -14,10 +14,13 @@ const {
   validatePassword,
   isObjectIdString,
   validateObjectId,
+  validateAppointmentStatus,
   parseInteger,
+  parsePagination,
   validateNonNegativeInteger,
   parseDate,
   getCalendarDateKey,
+  getCalendarDayBounds,
   isDateOnOrAfterToday,
   isDuplicateKeyError,
   escapeRegExp,
@@ -380,6 +383,69 @@ test("Cairo date comparison follows Egypt summer daylight saving time", () => {
     isDateOnOrAfterToday(parseDate("2026-07-10T21:00:00Z"), reference),
     true
   );
+});
+
+test("Appointment status validation accepts only supported statuses", () => {
+  for (const status of ["pending", "confirmed", "completed", "cancelled"]) {
+    assert.equal(validateAppointmentStatus(status), status);
+  }
+
+  for (const status of [
+    undefined,
+    null,
+    "",
+    "PENDING",
+    "archived",
+    42,
+    { $ne: null },
+    ["pending"],
+  ]) {
+    assert.throws(() => validateAppointmentStatus(status), {
+      name: "HttpError",
+      statusCode: 400,
+    });
+  }
+});
+
+test("Pagination parsing applies defaults, bounds, and safe integer validation", () => {
+  assert.deepEqual(parsePagination({}), { page: 1, limit: 10, skip: 0 });
+  assert.deepEqual(parsePagination({ page: "3", limit: "25" }), {
+    page: 3,
+    limit: 25,
+    skip: 50,
+  });
+
+  for (const query of [
+    { page: "0" },
+    { page: "-1" },
+    { page: "1.5" },
+    { page: "abc" },
+    { page: "1000001" },
+    { limit: "0" },
+    { limit: "51" },
+    { limit: "abc" },
+    { page: { $gt: 1 } },
+    { limit: ["10"] },
+  ]) {
+    assert.throws(() => parsePagination(query), {
+      name: "HttpError",
+      statusCode: 400,
+    });
+  }
+});
+
+test("Calendar day bounds follow Africa/Cairo winter and summer offsets", () => {
+  const winter = getCalendarDayBounds("2026-12-22");
+  assert.equal(winter.start.toISOString(), "2026-12-21T22:00:00.000Z");
+  assert.equal(winter.end.toISOString(), "2026-12-22T22:00:00.000Z");
+
+  const summer = getCalendarDayBounds("2026-07-11");
+  assert.equal(summer.start.toISOString(), "2026-07-10T21:00:00.000Z");
+  assert.equal(summer.end.toISOString(), "2026-07-11T21:00:00.000Z");
+
+  assert.equal(getCalendarDayBounds("2027-02-30"), null);
+  assert.equal(getCalendarDayBounds("not-a-date"), null);
+  assert.equal(getCalendarDayBounds(null), null);
 });
 
 test("Error and regex helpers behave predictably", () => {

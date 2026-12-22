@@ -88,6 +88,7 @@ test("booking ignores a supplied owner and uses the authenticated user", async (
   assert.equal(response.status, 201);
   assert.equal(createdAppointment.user, USER_ID);
   assert.equal(createdAppointment.doctor, DOCTOR_ID);
+  assert.equal(createdAppointment.status, "pending");
 });
 
 test("appointment listing filters by the authenticated user", async (t) => {
@@ -109,7 +110,7 @@ test("appointment listing filters by the authenticated user", async (t) => {
 
 test("cancellation retains both appointment and authenticated owner filters", async (t) => {
   let query;
-  t.mock.method(Appointment, "findOneAndDelete", async (filter) => {
+  t.mock.method(Appointment, "findOne", async (filter) => {
     query = filter;
     return null;
   });

@@ -77,7 +77,7 @@ export default function AddAppointment() {
               )}
               <FormField id="appointment-date" label="Preferred date" type="date" name="date" value={form.date} onChange={handleChange} min={localDateInputValue()} required hint="Choose the date on which you would like to request your visit." />
               <FormField id="appointment-reason" label="Reason for visit" as="textarea" name="reason" value={form.reason} onChange={handleChange} placeholder="Briefly describe your symptoms, concern, or reason for the consultation…" maxLength={1000} required hint="Share enough context to make the purpose of your visit clear." />
-              <div className="flex items-start gap-3 rounded-xl bg-medical-50 p-4 text-xs leading-6 text-medical-700"><Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" /><p>This submits an appointment request for the selected date. The current service does not provide time-slot selection or an appointment status.</p></div>
+              <div className="flex items-start gap-3 rounded-xl bg-medical-50 p-4 text-xs leading-6 text-medical-700"><Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" /><p>This submits an appointment request for the selected date. New requests start as pending until an administrator confirms them.</p></div>
               <Button type="submit" size="lg" className="w-full" loading={submitting} disabled={!doctors.length}>
                 {!submitting && <CalendarCheck2 className="h-5 w-5" aria-hidden="true" />}{submitting ? "Submitting request…" : "Request appointment"}
               </Button>

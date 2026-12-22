@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import App from "./App";
 import { AuthProvider } from "./context/AuthContext";
@@ -57,6 +57,24 @@ beforeEach(() => {
     }
     if (url.includes("/department/count")) return jsonResponse({ count: 1 });
     if (url.includes("/appointment/getAppointments")) return jsonResponse([]);
+    if (url.includes("/appointment/admin/appointments/stats")) {
+      return jsonResponse({ total: 4, pending: 1, confirmed: 1, completed: 1, cancelled: 1 });
+    }
+    if (url.includes("/appointment/admin/appointments")) {
+      return jsonResponse({
+        appointments: [
+          {
+            _id: "appointment-admin-1",
+            user: { _id: "user-1", name: "Patient One", email: "patient@example.com" },
+            doctor,
+            date: "2099-01-15T00:00:00.000Z",
+            reason: "Initial consultation",
+            status: "pending",
+          },
+        ],
+        pagination: { page: 1, limit: 10, total: 1, totalPages: 1 },
+      });
+    }
     if (url.includes("/user/register")) {
       return jsonResponse({
         token: tokenFor("user"),
@@ -219,7 +237,37 @@ test("renders real count endpoints in the protected admin overview", async () =>
   renderRoute("/admin", "admin");
   expect(await screen.findByRole("heading", { name: "Platform directory" })).toBeInTheDocument();
   expect(await screen.findByText("Total doctors")).toBeInTheDocument();
+  expect(await screen.findByText("Appointment statistics")).toBeInTheDocument();
   expect(global.fetch).toHaveBeenCalledWith(expect.stringContaining("/doctor/count"), expect.anything());
+  expect(global.fetch).toHaveBeenCalledWith(expect.stringContaining("/appointment/admin/appointments/stats"), expect.anything());
+});
+
+test("admin overview keeps directory counts visible when appointment statistics fail", async () => {
+  global.fetch = jest.fn((input) => {
+    const url = String(input);
+    if (url.includes("/doctor/count")) return jsonResponse({ count: 3 });
+    if (url.includes("/department/count")) return jsonResponse({ count: 2 });
+    if (url.includes("/appointment/admin/appointments/stats")) {
+      return jsonResponse({ message: "Statistics unavailable" }, false, 500);
+    }
+    return jsonResponse({ message: "Route not found" }, false, 404);
+  });
+
+  renderRoute("/admin", "admin");
+
+  expect(await screen.findByText("Total doctors")).toBeInTheDocument();
+  expect(screen.getByText("3")).toBeInTheDocument();
+  expect(screen.getByText("Total departments")).toBeInTheDocument();
+  expect(screen.getByText("2")).toBeInTheDocument();
+  expect(screen.getByText("Appointment statistics")).toBeInTheDocument();
+  expect(await screen.findByText("Statistics unavailable")).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Manage appointments" })).toBeInTheDocument();
+});
+
+test("does not expose admin appointments to patient accounts", async () => {
+  renderRoute("/admin/appointments", "user");
+  expect(await screen.findByRole("heading", { name: /Good to see you/i })).toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "Manage appointments" })).not.toBeInTheDocument();
 });
 
 test.each([
@@ -234,6 +282,7 @@ test.each([
   ["/dashboard", "user", /Good to see you/i],
   ["/dashboard/profile", "user", "Profile settings"],
   ["/add-doctor", "admin", "Add a new doctor"],
+  ["/admin/appointments", "admin", "Manage appointments"],
   ["/admin/doctors", "admin", "Manage doctors"],
   ["/admin/doctors/new", "admin", "Add a new doctor"],
   ["/admin/departments", "admin", "Manage departments"],
@@ -243,4 +292,608 @@ test.each([
 ])("renders the %s route", async (route, role, heading) => {
   renderRoute(route, role);
   expect(await screen.findByRole("heading", { name: heading })).toBeInTheDocument();
+});
+
+test("admin appointments page renders stats, filters, search, and pagination", async () => {
+  const patientOne = { _id: "user-1", name: "Patient One", email: "patient@example.com" };
+  const patientTwo = { _id: "user-2", name: "Patient Two", email: "patient2@example.com" };
+  const pendingAppointment = {
+    _id: "appointment-admin-1",
+    user: patientOne,
+    doctor,
+    date: "2099-01-15T00:00:00.000Z",
+    reason: "Initial consultation",
+    status: "pending",
+  };
+  const completedAppointment = {
+    _id: "appointment-admin-2",
+    user: patientTwo,
+    doctor,
+    date: "2020-01-15T00:00:00.000Z",
+    reason: "Completed visit",
+    status: "completed",
+  };
+
+  global.fetch = jest.fn((input) => {
+    const url = String(input);
+    if (url.includes("/appointment/admin/appointments/stats")) {
+      return jsonResponse({ total: 12, pending: 5, confirmed: 3, completed: 2, cancelled: 2 });
+    }
+    if (url.includes("/appointment/admin/appointments")) {
+      const isPageTwo = url.includes("page=2");
+      return jsonResponse({
+        appointments: [isPageTwo ? completedAppointment : pendingAppointment],
+        pagination: { page: isPageTwo ? 2 : 1, limit: 10, total: 12, totalPages: 2 },
+      });
+    }
+    return jsonResponse({ message: "Route not found" }, false, 404);
+  });
+
+  renderRoute("/admin/appointments", "admin");
+
+  expect(await screen.findByRole("heading", { name: "Manage appointments" })).toBeInTheDocument();
+  expect(await screen.findAllByText("Patient One")).not.toHaveLength(0);
+  await screen.findByText("Total appointments");
+  const statsSection = screen
+    .getByRole("heading", { name: "Appointment statistics" })
+    .closest("section");
+  expect(within(statsSection).getByText("12")).toBeInTheDocument();
+  expect(within(statsSection).getByText("5")).toBeInTheDocument();
+  expect(within(statsSection).getByText("3")).toBeInTheDocument();
+  expect(within(statsSection).getAllByText("2")).toHaveLength(2);
+
+  fireEvent.click(screen.getByRole("button", { name: "Next page" }));
+  expect(await screen.findAllByText("Patient Two")).not.toHaveLength(0);
+  expect(await screen.findByText("Page 2 of 2")).toBeInTheDocument();
+  expect(global.fetch).toHaveBeenCalledWith(
+    expect.stringContaining("page=2"),
+    expect.anything()
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "Previous page" }));
+  expect(await screen.findAllByText("Patient One")).not.toHaveLength(0);
+
+  fireEvent.click(screen.getByRole("button", { name: "Pending" }));
+  await waitFor(() =>
+    expect(global.fetch).toHaveBeenCalledWith(
+      expect.stringContaining("status=pending"),
+      expect.anything()
+    )
+  );
+
+  fireEvent.change(screen.getByLabelText("Search appointments"), {
+    target: { value: "  Patient One  " },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Apply filters" }));
+  await waitFor(() =>
+    expect(global.fetch).toHaveBeenCalledWith(
+      expect.stringContaining("search=Patient+One"),
+      expect.anything()
+    )
+  );
+
+  fireEvent.change(screen.getByLabelText("Appointment date"), {
+    target: { value: "2099-01-15" },
+  });
+  await waitFor(() =>
+    expect(global.fetch).toHaveBeenCalledWith(
+      expect.stringContaining("date=2099-01-15"),
+      expect.anything()
+    )
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+  expect(screen.getByLabelText("Search appointments")).toHaveValue("");
+  expect(screen.getByLabelText("Appointment date")).toHaveValue("");
+  expect(screen.getByRole("button", { name: "All" })).toHaveAttribute(
+    "aria-pressed",
+    "true"
+  );
+});
+
+test("admin appointment details enforce confirmed lifecycle actions and refresh data", async () => {
+  let appointment = {
+    _id: "appointment-admin-1",
+    user: { _id: "user-1", name: "Patient One", email: "patient@example.com" },
+    doctor,
+    date: "2099-01-15T00:00:00.000Z",
+    reason: "Initial consultation",
+    status: "pending",
+  };
+  let statusCalls = 0;
+  let listCalls = 0;
+  let statsCalls = 0;
+
+  global.fetch = jest.fn((input, options = {}) => {
+    const url = String(input);
+    if (url.includes("/appointment/admin/appointments/stats")) {
+      statsCalls += 1;
+      return jsonResponse({
+        total: 1,
+        pending: appointment.status === "pending" ? 1 : 0,
+        confirmed: appointment.status === "confirmed" ? 1 : 0,
+        completed: appointment.status === "completed" ? 1 : 0,
+        cancelled: 0,
+      });
+    }
+    if (url.includes("/appointment/admin/appointments/appointment-admin-1/status")) {
+      statusCalls += 1;
+      const nextStatus = JSON.parse(options.body).status;
+      appointment = { ...appointment, status: nextStatus };
+      return jsonResponse({
+        message: "Appointment status updated successfully",
+        appointment,
+      });
+    }
+    if (url.includes("/appointment/admin/appointments")) {
+      listCalls += 1;
+      return jsonResponse({
+        appointments: [appointment],
+        pagination: { page: 1, limit: 10, total: 1, totalPages: 1 },
+      });
+    }
+    return jsonResponse({ message: "Route not found" }, false, 404);
+  });
+
+  renderRoute("/admin/appointments", "admin");
+
+  expect(await screen.findAllByText("Patient One")).not.toHaveLength(0);
+  await screen.findByText("Total appointments");
+  const initialListCalls = listCalls;
+  const initialStatsCalls = statsCalls;
+
+  fireEvent.click(
+    screen.getAllByRole("button", { name: "View details for Patient One" })[0]
+  );
+  let dialog = await screen.findByRole("dialog", { name: "Appointment details" });
+  expect(within(dialog).getByText("Initial consultation")).toBeInTheDocument();
+  expect(
+    within(dialog).getByRole("button", { name: "Confirm appointment" })
+  ).toBeInTheDocument();
+  expect(
+    within(dialog).getByRole("button", { name: "Cancel appointment" })
+  ).toBeInTheDocument();
+  expect(
+    within(dialog).queryByRole("button", { name: "Mark as completed" })
+  ).not.toBeInTheDocument();
+
+  fireEvent.click(
+    within(dialog).getByRole("button", { name: "Confirm appointment" })
+  );
+  expect(
+    within(dialog).getByRole("alertdialog", { name: "Confirm status change" })
+  ).toBeInTheDocument();
+  expect(
+    within(dialog).queryByRole("button", { name: "Confirm appointment" })
+  ).not.toBeInTheDocument();
+  fireEvent.click(
+    within(dialog).getByRole("button", { name: "Yes, confirm appointment" })
+  );
+
+  await waitFor(() => expect(statusCalls).toBe(1));
+  expect(global.fetch).toHaveBeenCalledWith(
+    expect.stringContaining(
+      "/appointment/admin/appointments/appointment-admin-1/status"
+    ),
+    expect.objectContaining({
+      method: "PATCH",
+      body: JSON.stringify({ status: "confirmed" }),
+    })
+  );
+  await waitFor(() => expect(listCalls).toBe(initialListCalls + 1));
+  await waitFor(() => expect(statsCalls).toBe(initialStatsCalls + 1));
+
+  dialog = screen.getByRole("dialog", { name: "Appointment details" });
+  await waitFor(() =>
+    expect(
+      within(dialog).getByRole("button", { name: "Mark as completed" })
+    ).toBeInTheDocument()
+  );
+  expect(
+    within(dialog).getByRole("button", { name: "Cancel appointment" })
+  ).toBeInTheDocument();
+  expect(
+    within(dialog).queryByRole("button", { name: "Confirm appointment" })
+  ).not.toBeInTheDocument();
+
+  fireEvent.click(
+    within(dialog).getByRole("button", { name: "Mark as completed" })
+  );
+  fireEvent.click(
+    within(dialog).getByRole("button", { name: "Yes, mark as completed" })
+  );
+
+  await waitFor(() => expect(statusCalls).toBe(2));
+  expect(global.fetch).toHaveBeenCalledWith(
+    expect.stringContaining(
+      "/appointment/admin/appointments/appointment-admin-1/status"
+    ),
+    expect.objectContaining({
+      method: "PATCH",
+      body: JSON.stringify({ status: "completed" }),
+    })
+  );
+  await waitFor(() =>
+    expect(
+      within(dialog).getByText(
+        "This appointment is completed and cannot be changed further."
+      )
+    ).toBeInTheDocument()
+  );
+  expect(
+    within(dialog).queryByRole("button", { name: "Cancel appointment" })
+  ).not.toBeInTheDocument();
+  expect(
+    within(dialog).queryByRole("button", { name: "Mark as completed" })
+  ).not.toBeInTheDocument();
+});
+
+test("admin status conflict refreshes appointments and closes stale details", async () => {
+  let appointment = {
+    _id: "appointment-admin-1",
+    user: { _id: "user-1", name: "Patient One", email: "patient@example.com" },
+    doctor,
+    date: "2099-01-15T00:00:00.000Z",
+    reason: "Initial consultation",
+    status: "pending",
+  };
+  let statusCalls = 0;
+  let listCalls = 0;
+  let statsCalls = 0;
+
+  global.fetch = jest.fn((input) => {
+    const url = String(input);
+    if (url.includes("/appointment/admin/appointments/stats")) {
+      statsCalls += 1;
+      return jsonResponse({
+        total: 1,
+        pending: appointment.status === "pending" ? 1 : 0,
+        confirmed: appointment.status === "confirmed" ? 1 : 0,
+        completed: 0,
+        cancelled: 0,
+      });
+    }
+    if (url.includes("/appointment/admin/appointments/appointment-admin-1/status")) {
+      statusCalls += 1;
+      appointment = { ...appointment, status: "confirmed" };
+      return jsonResponse(
+        { message: "Appointment status changed. Please refresh and try again." },
+        false,
+        409
+      );
+    }
+    if (url.includes("/appointment/admin/appointments")) {
+      listCalls += 1;
+      return jsonResponse({
+        appointments: [appointment],
+        pagination: { page: 1, limit: 10, total: 1, totalPages: 1 },
+      });
+    }
+    return jsonResponse({ message: "Route not found" }, false, 404);
+  });
+
+  renderRoute("/admin/appointments", "admin");
+
+  expect(await screen.findAllByText("Patient One")).not.toHaveLength(0);
+  await screen.findByText("Total appointments");
+  const initialListCalls = listCalls;
+  const initialStatsCalls = statsCalls;
+
+  fireEvent.click(
+    screen.getAllByRole("button", { name: "View details for Patient One" })[0]
+  );
+  const dialog = await screen.findByRole("dialog", {
+    name: "Appointment details",
+  });
+  fireEvent.click(
+    within(dialog).getByRole("button", { name: "Confirm appointment" })
+  );
+  fireEvent.click(
+    within(dialog).getByRole("button", { name: "Yes, confirm appointment" })
+  );
+
+  expect(
+    await screen.findByText(
+      "Appointment status changed. Please refresh and try again."
+    )
+  ).toBeInTheDocument();
+  await waitFor(() => expect(statusCalls).toBe(1));
+  await waitFor(() => expect(listCalls).toBe(initialListCalls + 1));
+  await waitFor(() => expect(statsCalls).toBe(initialStatsCalls + 1));
+  await waitFor(() =>
+    expect(
+      screen.queryByRole("dialog", { name: "Appointment details" })
+    ).not.toBeInTheDocument()
+  );
+  await waitFor(() =>
+    expect(screen.getAllByText("Confirmed")).not.toHaveLength(0)
+  );
+  expect(listCalls).toBe(initialListCalls + 1);
+  expect(statsCalls).toBe(initialStatsCalls + 1);
+});
+
+test("patient appointments show lifecycle statuses and cancel only active appointments", async () => {
+  const careDoctor = { ...doctor, _id: "doctor-care", name: "Care Doctor" };
+  const stored = [
+    {
+      _id: "appt-pending",
+      doctor: careDoctor,
+      date: "2099-01-15T00:00:00.000Z",
+      reason: "Pending checkup",
+      status: "pending",
+    },
+    {
+      _id: "appt-confirmed",
+      doctor: careDoctor,
+      date: "2099-01-16T00:00:00.000Z",
+      reason: "Confirmed follow-up",
+      status: "confirmed",
+    },
+    {
+      _id: "appt-legacy",
+      doctor: careDoctor,
+      date: "2099-01-17T00:00:00.000Z",
+      reason: "Legacy request",
+    },
+    {
+      _id: "appt-completed",
+      doctor: careDoctor,
+      date: "2020-01-15T00:00:00.000Z",
+      reason: "Completed visit",
+      status: "completed",
+    },
+    {
+      _id: "appt-cancelled",
+      doctor: careDoctor,
+      date: "2020-01-16T00:00:00.000Z",
+      reason: "Cancelled visit",
+      status: "cancelled",
+    },
+  ];
+  let appointments = stored.map((appointment) => ({ ...appointment }));
+  let cancelRequests = 0;
+  let getRequests = 0;
+  let resolveCancel;
+
+  global.fetch = jest.fn((input) => {
+    const url = String(input);
+    if (url.includes("/appointment/cancelAppointment/")) {
+      cancelRequests += 1;
+      const id = url.split("/").pop();
+      return new Promise((resolve) => {
+        resolveCancel = () => {
+          appointments = appointments.map((appointment) =>
+            appointment._id === id
+              ? { ...appointment, status: "cancelled" }
+              : appointment
+          );
+          resolve(
+            jsonResponse({
+              message: "Appointment cancelled successfully",
+              appointment: appointments.find(
+                (appointment) => appointment._id === id
+              ),
+            })
+          );
+        };
+      });
+    }
+    if (url.includes("/appointment/getAppointments")) {
+      getRequests += 1;
+      return jsonResponse(appointments);
+    }
+    return jsonResponse({ message: "Route not found" }, false, 404);
+  });
+
+  renderRoute("/my-appointments", "user");
+
+  expect(await screen.findByRole("heading", { name: "My appointments" })).toBeInTheDocument();
+  expect(await screen.findByText(/Pending checkup/)).toBeInTheDocument();
+  expect(screen.getAllByText("Pending")).toHaveLength(2);
+  expect(screen.getAllByText("Confirmed")).toHaveLength(1);
+  expect(screen.getAllByText("Completed")).toHaveLength(1);
+  expect(screen.getAllByText("Cancelled")).toHaveLength(1);
+
+  const cancelButtonName = "Cancel appointment with Care Doctor";
+  expect(screen.getAllByRole("button", { name: cancelButtonName })).toHaveLength(3);
+
+  fireEvent.click(screen.getByRole("button", { name: /^past/ }));
+  expect(screen.queryAllByRole("button", { name: cancelButtonName })).toHaveLength(0);
+  fireEvent.click(screen.getByRole("button", { name: /^all/ }));
+
+  const initialGetRequests = getRequests;
+  fireEvent.click(screen.getAllByRole("button", { name: cancelButtonName })[0]);
+  const dialog = await screen.findByRole("dialog", {
+    name: "Cancel this appointment?",
+  });
+  expect(within(dialog).getByText("Dr. Care Doctor")).toBeInTheDocument();
+
+  fireEvent.click(
+    within(dialog).getByRole("button", { name: "Yes, cancel appointment" })
+  );
+  await waitFor(() =>
+    expect(
+      within(dialog).getByRole("button", { name: "Cancelling…" })
+    ).toBeDisabled()
+  );
+  fireEvent.click(
+    within(dialog).getByRole("button", { name: "Cancelling…" })
+  );
+  expect(cancelRequests).toBe(1);
+
+  await act(async () => {
+    resolveCancel();
+  });
+
+  await waitFor(() => expect(getRequests).toBe(initialGetRequests + 1));
+  await waitFor(() =>
+    expect(
+      screen.queryByRole("dialog", { name: "Cancel this appointment?" })
+    ).not.toBeInTheDocument()
+  );
+  await waitFor(() => expect(screen.getAllByText("Cancelled")).toHaveLength(2));
+  expect(screen.getAllByRole("button", { name: cancelButtonName })).toHaveLength(2);
+  expect(global.fetch).toHaveBeenCalledWith(
+    expect.stringContaining("/appointment/cancelAppointment/appt-pending"),
+    expect.objectContaining({ method: "DELETE" })
+  );
+});
+
+test("patient cancellation conflict refreshes appointments and closes stale confirmation", async () => {
+  let storedStatus = "confirmed";
+  let getRequests = 0;
+  let cancelRequests = 0;
+
+  global.fetch = jest.fn((input) => {
+    const url = String(input);
+    if (url.includes("/appointment/cancelAppointment/")) {
+      cancelRequests += 1;
+      storedStatus = "completed";
+      return jsonResponse(
+        { message: "Only pending or confirmed appointments can be cancelled." },
+        false,
+        409
+      );
+    }
+    if (url.includes("/appointment/getAppointments")) {
+      getRequests += 1;
+      return jsonResponse([
+        {
+          _id: "appt-conflict",
+          doctor,
+          date: "2099-01-15T00:00:00.000Z",
+          reason: "Follow-up visit",
+          status: storedStatus,
+        },
+      ]);
+    }
+    return jsonResponse({ message: "Route not found" }, false, 404);
+  });
+
+  renderRoute("/my-appointments", "user");
+
+  expect(await screen.findByText(/Follow-up visit/)).toBeInTheDocument();
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: "Cancel appointment with Test Doctor",
+    })
+  );
+  const dialog = await screen.findByRole("dialog", {
+    name: "Cancel this appointment?",
+  });
+  fireEvent.click(
+    within(dialog).getByRole("button", { name: "Yes, cancel appointment" })
+  );
+
+  expect(
+    await screen.findByText(
+      "Only pending or confirmed appointments can be cancelled."
+    )
+  ).toBeInTheDocument();
+  await waitFor(() =>
+    expect(
+      screen.queryByRole("dialog", { name: "Cancel this appointment?" })
+    ).not.toBeInTheDocument()
+  );
+  await waitFor(() => expect(getRequests).toBe(2));
+  await waitFor(() =>
+    expect(screen.getAllByText("Completed")).not.toHaveLength(0)
+  );
+  expect(
+    screen.queryByRole("button", {
+      name: "Cancel appointment with Test Doctor",
+    })
+  ).not.toBeInTheDocument();
+  expect(cancelRequests).toBe(1);
+});
+
+test("patient cancellation keeps confirmation open for non-conflict errors", async () => {
+  global.fetch = jest.fn((input) => {
+    const url = String(input);
+    if (url.includes("/appointment/cancelAppointment/")) {
+      return jsonResponse(
+        { message: "The request could not be completed." },
+        false,
+        500
+      );
+    }
+    if (url.includes("/appointment/getAppointments")) {
+      return jsonResponse([
+        {
+          _id: "appt-error",
+          doctor,
+          date: "2099-01-15T00:00:00.000Z",
+          reason: "Follow-up visit",
+          status: "confirmed",
+        },
+      ]);
+    }
+    return jsonResponse({ message: "Route not found" }, false, 404);
+  });
+
+  renderRoute("/my-appointments", "user");
+
+  expect(await screen.findByText(/Follow-up visit/)).toBeInTheDocument();
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: "Cancel appointment with Test Doctor",
+    })
+  );
+  const dialog = await screen.findByRole("dialog", {
+    name: "Cancel this appointment?",
+  });
+  fireEvent.click(
+    within(dialog).getByRole("button", { name: "Yes, cancel appointment" })
+  );
+
+  expect(
+    await within(dialog).findByText("The request could not be completed.")
+  ).toBeInTheDocument();
+  expect(within(dialog).getByRole("alert")).toHaveTextContent(
+    "The request could not be completed."
+  );
+  expect(
+    screen.getByRole("dialog", { name: "Cancel this appointment?" })
+  ).toBeInTheDocument();
+});
+
+test("an expired session during cancellation returns the patient to login", async () => {
+  global.fetch = jest.fn((input) => {
+    const url = String(input);
+    if (url.includes("/appointment/cancelAppointment/")) {
+      return jsonResponse({ message: "Invalid or expired token." }, false, 401);
+    }
+    if (url.includes("/appointment/getAppointments")) {
+      return jsonResponse([
+        {
+          _id: "appt-expired",
+          doctor,
+          date: "2099-01-15T00:00:00.000Z",
+          reason: "Session check",
+          status: "pending",
+        },
+      ]);
+    }
+    return jsonResponse({ message: "Route not found" }, false, 404);
+  });
+
+  renderRoute("/my-appointments", "user");
+
+  expect(await screen.findByText(/Session check/)).toBeInTheDocument();
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: "Cancel appointment with Test Doctor",
+    })
+  );
+  const dialog = await screen.findByRole("dialog", {
+    name: "Cancel this appointment?",
+  });
+  fireEvent.click(
+    within(dialog).getByRole("button", { name: "Yes, cancel appointment" })
+  );
+
+  expect(
+    await screen.findByRole("heading", { name: "Welcome back" })
+  ).toBeInTheDocument();
+  expect(localStorage.getItem("token")).toBeNull();
 });

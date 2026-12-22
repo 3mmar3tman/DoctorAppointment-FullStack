@@ -1,3 +1,5 @@
+const { APPOINTMENT_STATUSES } = require("../constants/appointmentStatus");
+
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const OBJECT_ID_PATTERN = /^[0-9a-fA-F]{24}$/;
 const INTEGER_PATTERN = /^-?\d+$/;
@@ -6,6 +8,7 @@ const DATE_TIME_PATTERN =
   /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?(Z|([+-])(\d{2}):(\d{2}))?$/;
 const BUSINESS_TIME_ZONE = "Africa/Cairo";
 const calendarDateFormatters = new Map();
+const timeZoneOffsetFormatters = new Map();
 
 const LIMITS = Object.freeze({
   USER_NAME_MAX: 100,
@@ -19,6 +22,10 @@ const LIMITS = Object.freeze({
   DEPARTMENT_NAME_MAX: 100,
   DEPARTMENT_DESCRIPTION_MAX: 5000,
   APPOINTMENT_REASON_MAX: 1000,
+  APPOINTMENT_PAGE_SIZE_DEFAULT: 10,
+  APPOINTMENT_PAGE_SIZE_MAX: 50,
+  APPOINTMENT_PAGE_MAX: 1000000,
+  APPOINTMENT_SEARCH_MAX: 100,
 });
 
 class HttpError extends Error {
@@ -182,6 +189,37 @@ const validateNonNegativeInteger = (
   { max = LIMITS.DOCTOR_EXPERIENCE_MAX } = {}
 ) => parseInteger(value, fieldName, { min: 0, max });
 
+const validateAppointmentStatus = (value, fieldName = "Status") => {
+  if (!APPOINTMENT_STATUSES.includes(value)) {
+    throw new HttpError(
+      400,
+      `${fieldName} must be one of: ${APPOINTMENT_STATUSES.join(", ")}.`
+    );
+  }
+
+  return value;
+};
+
+const parsePagination = (
+  query = {},
+  {
+    defaultLimit = LIMITS.APPOINTMENT_PAGE_SIZE_DEFAULT,
+    maxLimit = LIMITS.APPOINTMENT_PAGE_SIZE_MAX,
+    maxPage = LIMITS.APPOINTMENT_PAGE_MAX,
+  } = {}
+) => {
+  const page =
+    query.page === undefined
+      ? 1
+      : parseInteger(query.page, "Page", { min: 1, max: maxPage });
+  const limit =
+    query.limit === undefined
+      ? defaultLimit
+      : parseInteger(query.limit, "Limit", { min: 1, max: maxLimit });
+
+  return { page, limit, skip: (page - 1) * limit };
+};
+
 const parseCalendarDate = (year, month, day) => {
   if (
     !Number.isInteger(year) ||
@@ -324,6 +362,74 @@ const getCalendarDateKey = (date, timeZone = BUSINESS_TIME_ZONE) => {
   }
 };
 
+const getTimeZoneOffsetMilliseconds = (date, timeZone) => {
+  let formatter = timeZoneOffsetFormatters.get(timeZone);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hourCycle: "h23",
+    });
+    timeZoneOffsetFormatters.set(timeZone, formatter);
+  }
+
+  const parts = formatter.formatToParts(date);
+  const read = (type) => Number(parts.find((part) => part.type === type)?.value);
+  const zonedAsUtc = Date.UTC(
+    read("year"),
+    read("month") - 1,
+    read("day"),
+    read("hour"),
+    read("minute"),
+    read("second")
+  );
+  return zonedAsUtc - Math.floor(date.getTime() / 1000) * 1000;
+};
+
+const getZonedMidnight = (year, month, day, timeZone) => {
+  const utcMidnight = Date.UTC(year, month - 1, day);
+  let timestamp = utcMidnight;
+
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const offset = getTimeZoneOffsetMilliseconds(
+      new Date(timestamp),
+      timeZone
+    );
+    const adjusted = utcMidnight - offset;
+    if (adjusted === timestamp) break;
+    timestamp = adjusted;
+  }
+
+  return new Date(timestamp);
+};
+
+// Returns the UTC interval covering one business calendar day in the timezone.
+const getCalendarDayBounds = (dateKey, timeZone = BUSINESS_TIME_ZONE) => {
+  const match = typeof dateKey === "string" ? DATE_ONLY_PATTERN.exec(dateKey) : null;
+  if (!match) return null;
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (!parseCalendarDate(year, month, day)) return null;
+
+  const nextDay = new Date(Date.UTC(year, month - 1, day + 1));
+  return {
+    start: getZonedMidnight(year, month, day, timeZone),
+    end: getZonedMidnight(
+      nextDay.getUTCFullYear(),
+      nextDay.getUTCMonth() + 1,
+      nextDay.getUTCDate(),
+      timeZone
+    ),
+  };
+};
+
 const isDateOnOrAfterToday = (
   date,
   referenceDate = new Date(),
@@ -359,10 +465,13 @@ module.exports = {
   validatePassword,
   isObjectIdString,
   validateObjectId,
+  validateAppointmentStatus,
   parseInteger,
+  parsePagination,
   validateNonNegativeInteger,
   parseDate,
   getCalendarDateKey,
+  getCalendarDayBounds,
   isDateOnOrAfterToday,
   isDuplicateKeyError,
   escapeRegExp,

@@ -34,11 +34,5 @@ export default function useAppointments() {
     return () => controller.abort();
   }, [requestVersion]);
 
-  const removeAppointment = useCallback((id) => {
-    setAppointments((current) =>
-      current.filter((appointment) => appointment._id !== id)
-    );
-  }, []);
-
-  return { appointments, loading, error, reload, removeAppointment };
+  return { appointments, loading, error, reload };
 }

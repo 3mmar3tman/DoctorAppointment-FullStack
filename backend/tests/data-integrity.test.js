@@ -166,6 +166,30 @@ test("Appointment schema requires valid references, date, and bounded reason", (
   });
   assert.equal(valid.validateSync(), undefined);
   assert.equal(valid.reason, "Consultation");
+  assert.equal(valid.status, "pending");
+
+  for (const status of ["pending", "confirmed", "completed", "cancelled"]) {
+    const appointment = new Appointment({
+      user: "507f1f77bcf86cd799439011",
+      doctor: "507f1f77bcf86cd799439022",
+      date: "2099-01-15",
+      reason: "Consultation",
+      status,
+    });
+    assert.equal(appointment.validateSync(), undefined);
+    assert.equal(appointment.status, status);
+  }
+
+  for (const status of ["archived", "PENDING", "unknown", 42, { $ne: null }]) {
+    const appointment = new Appointment({
+      user: "507f1f77bcf86cd799439011",
+      doctor: "507f1f77bcf86cd799439022",
+      date: "2099-01-15",
+      reason: "Consultation",
+      status,
+    });
+    assert.ok(appointment.validateSync().errors.status);
+  }
 
   const missing = new Appointment({});
   const missingErrors = missing.validateSync().errors;

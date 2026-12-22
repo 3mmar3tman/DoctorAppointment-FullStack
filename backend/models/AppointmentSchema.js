@@ -1,5 +1,9 @@
 const mongoose = require("mongoose");
 const { LIMITS } = require("../utils/validation");
+const {
+  APPOINTMENT_STATUS,
+  APPOINTMENT_STATUSES,
+} = require("../constants/appointmentStatus");
 
 const AppointmentSchema = new mongoose.Schema({
   user: {
@@ -25,6 +29,12 @@ const AppointmentSchema = new mongoose.Schema({
     trim: true,
     minlength: 1,
     maxlength: LIMITS.APPOINTMENT_REASON_MAX,
+  },
+
+  status: {
+    type: String,
+    enum: APPOINTMENT_STATUSES,
+    default: APPOINTMENT_STATUS.PENDING,
   },
 });
 

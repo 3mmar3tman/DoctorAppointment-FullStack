@@ -16,6 +16,7 @@ import DoctorDetails from "./pages/DoctorDetails";
 import Home from "./pages/Home";
 import MyAppointments from "./pages/MyAppointments";
 import NotFound from "./pages/NotFound";
+import AdminAppointments from "./pages/dashboard/AdminAppointments";
 import AdminDashboard from "./pages/dashboard/AdminDashboard";
 import AdminDepartments from "./pages/dashboard/AdminDepartments";
 import AdminDoctors from "./pages/dashboard/AdminDoctors";
@@ -62,6 +63,7 @@ function App() {
         <Route element={<ProtectedRoute roles={["admin"]} />}>
           <Route path="/admin" element={<AdminDashboard />}>
             <Route index element={<AdminOverview />} />
+            <Route path="appointments" element={<AdminAppointments />} />
             <Route path="doctors" element={<AdminDoctors />} />
             <Route path="doctors/new" element={<AddDoctor />} />
             <Route path="departments" element={<AdminDepartments />} />
