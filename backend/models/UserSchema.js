@@ -1,4 +1,5 @@
 const mongoose = require("mongoose");
+const { ROLES, SUPPORTED_ROLES } = require("../constants/roles");
 
 const UserSchema = new mongoose.Schema({
   name: {
@@ -19,7 +20,8 @@ const UserSchema = new mongoose.Schema({
 
   role: {
     type: String,
-    default: "user",
+    enum: SUPPORTED_ROLES,
+    default: ROLES.USER,
   },
 });
 module.exports = mongoose.model("User", UserSchema);

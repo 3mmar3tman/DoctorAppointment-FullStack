@@ -49,11 +49,7 @@ Copy-Item frontend/.env.example frontend/.env
 
 Update `backend/.env` with your own MongoDB connection string and JWT secret. Never commit real credentials. The example files contain placeholders only.
 
-The existing upload implementation expects an `uploads` directory in the backend working directory. Create it locally if it does not exist:
-
-```bash
-mkdir backend/uploads
-```
+Doctor uploads are stored in `backend/uploads` by default, independently of the process working directory. The directory is created automatically for a valid admin upload. Set `UPLOAD_DIR` only when a different local storage directory is required. Cloudinary integration is deferred until production configuration.
 
 ## Environment configuration
 
@@ -64,8 +60,11 @@ mkdir backend/uploads
 | `PORT` | No | `5000` | Express HTTP port |
 | `MONGO_URI` | Yes | None | MongoDB connection string |
 | `SECRET_KEY` | Yes | None | JWT signing secret |
+| `CORS_ORIGINS` | No | Empty | Comma-separated exact frontend origins in addition to local development origins |
+| `TRUST_PROXY_HOPS` | No | `0` | Number of trusted proxy hops; use `1` only behind a known proxy such as Render |
+| `UPLOAD_DIR` | No | `backend/uploads` | Optional absolute override for local doctor image storage |
 
-Backend startup validates that required variables are present and that `PORT` is an integer from 1 to 65535. Validation errors name missing variables but do not print their values.
+Backend startup validates that required variables are present and that `PORT` is an integer from 1 to 65535. Validation errors name missing variables but do not print their values. Forwarded client IP headers are ignored while proxy trust is `0`; configure the exact hop count only when the backend runs behind a trusted proxy.
 
 ### Frontend
 
@@ -75,6 +74,30 @@ Backend startup validates that required variables are present and that `PORT` is
 | `REACT_APP_API_URL` | No | `http://localhost:5000` | Backend origin for API and uploaded-image URLs |
 
 `REACT_APP_API_URL` must be an absolute HTTP or HTTPS URL. Create React App embeds this value at **build time**, so rebuild the frontend after changing it. Do not put secrets in `REACT_APP_*` variables because they are included in the browser bundle.
+
+## Security and administration
+
+### Initial admin provisioning
+
+After configuring the backend database, create the first admin interactively:
+
+```bash
+npm --prefix backend run create-admin
+```
+
+The CLI hides password input, validates all fields, requires a password of at least 12 characters, hashes it with bcrypt, and refuses to run if an admin or the requested email already exists. It does not run during server startup and does not create a public admin endpoint. The existing-admin check is application-level rather than a distributed lock, so **do not run the provisioning command concurrently**. No real admin is created by the test suite.
+
+### Authentication limits
+
+Registration is limited to 5 requests per IP per hour, and signin to 10 requests per IP per 15 minutes. Excess requests receive HTTP 429. These limits apply only to the two authentication endpoints. Behind Render, set `TRUST_PROXY_HOPS=1` so client IPs are derived from one known proxy hop; do not enable unrestricted proxy trust.
+
+### Browser origins and security headers
+
+The built-in browser allowlist contains `http://localhost:3000` and `http://127.0.0.1:3000`. For a future Vercel deployment, add the exact deployed frontend origin to `CORS_ORIGINS`; multiple origins are comma-separated. Unapproved browser origins receive HTTP 403, and allowed preflight requests receive HTTP 204. Requests without an `Origin` header remain allowed for CLI, health checks, and server-to-server use. Helmet provides HTTP security headers, with a cross-origin resource policy on uploaded images so approved frontends can display them.
+
+### Doctor image uploads
+
+Only authenticated admins can create doctors and upload images. JPEG, PNG, and WebP signatures are verified against the declared MIME type, with a 2 MB file limit and bounded multipart fields. Filenames and extensions are generated on the server, and failed validation or persistence removes newly written files. Existing and new images remain publicly readable at `/uploads/<filename>`. Department image upload remains deferred.
 
 ## Development
 

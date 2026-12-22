@@ -1,40 +1,53 @@
-import React from "react"
-import AboutUs from "../img/about.jpg"
+import { CalendarCheck2, CheckCircle2, Compass, HeartHandshake, LockKeyhole, Search } from "lucide-react";
+import clinicalImage from "../img/hero-carousel/hero-carousel-2.jpg";
+import Button from "./ui/Button";
+import PageHeader from "./ui/PageHeader";
+import SectionHeading from "./ui/SectionHeading";
 
-function About() {
+const values = [
+  { icon: Compass, title: "Clarity first", text: "Consistent profiles and intuitive navigation make it easier to understand your options." },
+  { icon: HeartHandshake, title: "Patient-centered", text: "Every step is designed around choosing a doctor and communicating the reason for your visit." },
+  { icon: LockKeyhole, title: "Privacy-minded", text: "Personal appointment pages are protected and available only after authentication." },
+];
+
+export default function About() {
   return (
-    <section className="bg-gray-50 text-black py-16">
-        <div className='max-w-4xl mx-auto text-center px-4'>
-            <h3 className='text-3xl font-bold mb-4 text-[#008e9b]'> About Our Medical Services</h3>
-            <p className='text-gray-600 mt-2 mb-2'>We are dedicated to providing comprehensive medical care with a focus on patient well-being. Our experienced team of healthcare professionals offers a wide range of services, from preventive care to specialized treatments, ensuring that you receive the best possible care tailored to your needs.</p>
+    <>
+      <PageHeader eyebrow="About Medicio" title="A simpler connection between patients and doctors" description="Medicio is an appointment platform built to help people explore medical specialties, review doctor profiles, and manage their own appointment requests online." />
+      <section className="page-shell py-12 sm:py-16">
+        <div className="grid items-center gap-10 lg:grid-cols-2 lg:gap-16">
+          <div className="relative">
+            <div className="absolute -inset-3 -rotate-2 rounded-3xl bg-teal-50" />
+            <img src={clinicalImage} alt="A clean, modern treatment room" className="relative h-[360px] w-full rounded-3xl object-cover shadow-soft sm:h-[440px]" />
+          </div>
+          <div>
+            <p className="text-xs font-extrabold uppercase tracking-[0.2em] text-teal-600">Our purpose</p>
+            <h2 className="mt-3 text-balance text-3xl font-extrabold tracking-tight text-navy-800">Less time navigating. More focus on your health.</h2>
+            <p className="mt-5 leading-7 text-muted">Finding care should not begin with a confusing process. Medicio brings doctor discovery and appointment requests into one focused experience, so you always know what to do next.</p>
+            <ul className="mt-7 space-y-4">
+              {["Explore current department and doctor listings", "Review specialty, experience, and profile information", "Request appointments and manage them from a personal dashboard"].map((item) => (
+                <li key={item} className="flex items-start gap-3 text-sm leading-6 text-navy-700"><CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-teal-500" aria-hidden="true" />{item}</li>
+              ))}
+            </ul>
+            <Button to="/doctors" className="mt-8">Explore doctors</Button>
+          </div>
         </div>
-        <div className='max-w-6xl  mx-auto grid sm:grid-cols-1 md:grid-cols-2 gap-8 px-4 mt-8 '>
-            <div className='relative'>
-                <img src={AboutUs}  className="rounded-lg shadow-md" alt="About us"/>
-                <a href='https://www.youtube.com/watch?v=Y7f98aduVJ8' className="absolute inset-0 flex items-center justify-center">
-
-                <div className='bg-white rounded-full p-4 shadow-lg hover:scale-110 transition'>
-                    Play
-                </div>
-
-                </a>
-            </div>
-            <div>
-                <h3 className='text-xl font-semibold mb-4'>We are committed to providing trusted healthcare services with skilled professionals, advanced technology, and compassionate care to ensure your well-being.</h3>
-                <p className='text-[#008e9b]'>"We strive to deliver exceptional healthcare with a patient-first approach, combining expert medical knowledge, modern facilities, and compassionate care to improve lives and build healthier communities."</p>
-
-                <ul className='space-y-2 mb-4 mt-5'>
-
-                    <li>✔ Quick and easy online appointment booking.</li>
-                    <li>✔ Comprehensive healthcare services for your entire family.</li>
-                    <li>✔ Compassionate care focused on your well-being.</li>
-                </ul>
-
-
-            </div>
+      </section>
+      <section className="bg-white py-16">
+        <div className="page-shell">
+          <SectionHeading eyebrow="What guides us" title="Designed to make care feel more accessible" description="We keep the platform focused on useful information, clear actions, and respect for each patient’s personal space." />
+          <div className="mt-10 grid gap-6 md:grid-cols-3">
+            {values.map(({ icon: Icon, title, text }) => (
+              <article key={title} className="rounded-2xl bg-canvas p-7"><Icon className="h-7 w-7 text-teal-500" aria-hidden="true" /><h3 className="mt-5 text-xl font-extrabold text-navy-800">{title}</h3><p className="mt-3 text-sm leading-7 text-muted">{text}</p></article>
+            ))}
+          </div>
         </div>
-    </section>
-  )
+      </section>
+      <section className="page-shell py-16">
+        <div className="rounded-3xl border border-navy-100 bg-white p-8 text-center shadow-card sm:p-12">
+          <div className="mx-auto flex max-w-3xl flex-col items-center"><Search className="h-8 w-8 text-teal-500" aria-hidden="true" /><h2 className="mt-5 text-3xl font-extrabold text-navy-800">Start with the care you need</h2><p className="mt-4 leading-7 text-muted">Browse by specialty or open the doctor directory to find your next appointment.</p><div className="mt-7 flex flex-col gap-3 sm:flex-row"><Button to="/departments">Explore departments</Button><Button to="/add-appointment" variant="outline"><CalendarCheck2 className="h-4 w-4" />Book an appointment</Button></div></div>
+        </div>
+      </section>
+    </>
+  );
 }
-
-export default About

@@ -1,28 +1,10 @@
-// import express from "express";
-// import Departments from "../models/Departments.js"
-// import auth from "../auth/Middleware.js";
-// import multer from "multer";
-
 const express = require("express");
 const Departments = require("../models/DepartmentSchema");
 const auth = require("../auth/Middleware");
-const multer = require("multer");
 const router = express.Router();
 
-// multer setup for file uploads
-const storage = multer.diskStorage({
-  destination: function (req, file, cb) {
-    cb(null, "./uploads");
-  },
-  filename: function (req, file, cb) {
-    const uniqueSuffix = Date.now() + "-" + Math.round(Math.random() * 1e9);
-    cb(null, file.fieldname + "-" + uniqueSuffix);
-  },
-});
-const uploads = multer({ storage: storage });
-
 // create a new department
-router.post("/addDepartment", async (req, res) => {
+router.post("/addDepartment", auth("admin"), async (req, res) => {
   try {
     const { name, destination } = req.body;
     const image = req.file ? req.file.path : null;
@@ -37,7 +19,7 @@ router.post("/addDepartment", async (req, res) => {
       Departments: newDepartment,
     });
   } catch (err) {
-    res.status(500).json({ message: "Server Error", error: err.message });
+    res.status(500).json({ message: "Server Error" });
   }
 });
 router.get("/allDepartment", async (req, res) => {

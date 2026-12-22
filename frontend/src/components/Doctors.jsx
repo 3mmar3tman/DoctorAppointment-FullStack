@@ -1,59 +1,35 @@
-import { ArrowRight } from 'lucide-react'
-import React, { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { API_BASE_URL, apiUrl } from '../config/api'
+import { ArrowRight } from "lucide-react";
+import DoctorCard from "./DoctorCard";
+import Button from "./ui/Button";
+import { EmptyState, ErrorState, LoadingState } from "./ui/Feedback";
+import SectionHeading from "./ui/SectionHeading";
 
-function Doctors() {
-    const [doctors,setDoctors] = useState([])
-    useEffect(()=>{
-        const fetchedDoctors = async()=>{
-            try {
-                const res = await fetch(apiUrl("/doctor/allDoctors"))
-                const data = await res.json()
-                if(!res.ok) throw new Error(data.message || "Failed to fetch doctors")
-                    setDoctors(data.slice(0,3))
-            } catch (error) {
-                    console.error(error)
-            }
-        }
-         fetchedDoctors();
-    },[])
+export default function Doctors({ doctors, loading, error, onRetry }) {
   return (
-    <div className='p-8 bg-gray-100 min-h-screen'>
-            <h2 className='text-3xl font-bold text-center mb-8 text-[#008e9b]'>Our Doctors</h2>
-
-            <div className='grid grid-cols-1 md:grid-cols-3 gap-6 max-w-6xl mx-auto'>
-                {doctors?.map((doc)=>(
-                    <div className="bg-white rounded-lg shadow p-4 text-center" key={doc?._id}>
-                        <Link to={`/doctor/${doc?._id}`}>
-                        <img  className="w-32 h-32 mx-auto rounded-full object-cover border mb-4" src={`${API_BASE_URL}/uploads/${doc?.image}`} alt=''/>
-
-                        <h3 className="text-xl font-semibold">{doc?.name}</h3>
-
-                       <p className="text-gray-600">{doc.specialty}</p>
-
-                       <p className='text-sm text-gray-500'>{doc?.experienceYears} Years Of Exprerience</p>
-
-
-
-                        </Link>
-
-                    </div>
-                ))}
-           
-              
+    <section className="bg-canvas py-16 sm:py-20">
+      <div className="page-shell">
+        <SectionHeading
+          eyebrow="Meet your specialists"
+          title="Care begins with the right doctor"
+          description="Browse current doctor profiles, learn about their specialty and experience, and choose the right next step for you."
+        />
+        <div className="mt-10">
+          {loading ? (
+            <LoadingState label="Loading doctor profiles…" />
+          ) : error ? (
+            <ErrorState message={error} onRetry={onRetry} />
+          ) : doctors.length === 0 ? (
+            <EmptyState title="No doctor profiles are listed yet" description="Please check back when doctor profiles become available." />
+          ) : (
+            <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+              {doctors.slice(0, 3).map((doctor) => <DoctorCard key={doctor._id} doctor={doctor} />)}
             </div>
-
-              <div className="flex  items-center justify-center  mt-8">
-                    <Link  className='bg-[#46daea] flex gap-2 items-center p-3 text-black font-bold px-6 rounded text-center hover:bg-[#43b0ba] transition ' to="/allDoctors">
-                       See All Doctors <ArrowRight/>
-
-                    </Link>
-                </div>
-
-            
-    </div>
-  )
+          )}
+        </div>
+        {!loading && !error && doctors.length > 0 && (
+          <div className="mt-10 text-center"><Button to="/doctors" variant="primary">Meet all doctors <ArrowRight className="h-4 w-4" aria-hidden="true" /></Button></div>
+        )}
+      </div>
+    </section>
+  );
 }
-
-export default Doctors

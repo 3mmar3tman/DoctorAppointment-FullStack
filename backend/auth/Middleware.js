@@ -1,29 +1,33 @@
-const jwt = require("jsonwebtoken");
+const { verifyToken } = require("../utils/jwt");
 
 const auth = (requiredRole = null) => {
-  return async (req, res, next) => {
-    let token = req.headers["authorization"];
-    if (!token)
-      return res
-        .status(401)
-        .json({ message: "Access denied. No token provided." });
+  return (req, res, next) => {
+    const authorization = req.headers["authorization"];
+    const match =
+      typeof authorization === "string"
+        ? authorization.match(/^Bearer\s+(\S+)$/i)
+        : null;
 
-    token = token.split(" ")[1];
-    jwt.verify(token, process.env.SECRET_KEY, (err, decoded) => {
-      if (err) {
-        return res.status(400).json({ message: "Invalid token." });
-      } else {
-        console.log(decoded);
-        req.user = decoded;
+    if (!match) {
+      return res.status(401).json({ message: "Authentication required." });
+    }
 
-        if (requiredRole && decoded.role !== requiredRole) {
-          return res.status(403).json({
-            message: "Access denied. Insufficient permissions.",
-          });
-        }
-        next();
-      }
-    });
+    let decoded;
+    try {
+      decoded = verifyToken(match[1]);
+    } catch {
+      return res.status(401).json({ message: "Authentication required." });
+    }
+
+    req.user = decoded;
+
+    if (requiredRole && decoded.role !== requiredRole) {
+      return res.status(403).json({
+        message: "Access denied. Insufficient permissions.",
+      });
+    }
+
+    return next();
   };
 };
 module.exports = auth;
