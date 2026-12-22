@@ -295,7 +295,7 @@ test("required doctor fields are checked before permanent storage", async () => 
   });
 
   assert.equal(response.status, 400);
-  assert.deepEqual(response.body, { message: "all Fields are required" });
+  assert.deepEqual(response.body, { message: "Description is required." });
   assert.deepEqual(await uploadedFiles(), []);
 });
 

@@ -2,6 +2,15 @@ const express = require("express");
 const Doctor = require("../models/DoctorSchema");
 const auth = require("../auth/Middleware");
 const {
+  LIMITS,
+  HttpError,
+  escapeRegExp,
+  requireObjectBody,
+  validateNonNegativeInteger,
+  validateObjectId,
+  validateString,
+} = require("../utils/validation");
+const {
   doctorImageUpload,
   storeDoctorImage,
   removeStoredImage,
@@ -16,9 +25,24 @@ router.post(
     let storedImage;
 
     try {
-      const { name, specialty, description, experienceYears } = req.body;
-      if (!name || !specialty || !description || !experienceYears || !req.file) {
-        return res.status(400).json({ message: "all Fields are required" });
+      const body = requireObjectBody(req.body);
+      const name = validateString(body.name, "Name", {
+        maxLength: LIMITS.DOCTOR_NAME_MAX,
+      });
+      const specialty = validateString(body.specialty, "Specialty", {
+        maxLength: LIMITS.DOCTOR_SPECIALTY_MAX,
+      });
+      const description = validateString(body.description, "Description", {
+        maxLength: LIMITS.DOCTOR_DESCRIPTION_MAX,
+      });
+      const experienceYears = validateNonNegativeInteger(
+        body.experienceYears,
+        "Experience years",
+        { max: LIMITS.DOCTOR_EXPERIENCE_MAX }
+      );
+
+      if (!req.file) {
+        throw new HttpError(400, "A doctor profile image is required.");
       }
 
       storedImage = await storeDoctorImage(req.file);
@@ -44,13 +68,8 @@ router.post(
 );
 
 router.get("/count", async (req, res) => {
-  try {
-    const doctorCount = await Doctor.countDocuments();
-    res.status(200).json({ count: doctorCount });
-  } catch (error) {
-    console.error(error);
-    res.status(500).json({ message: "error in counting doctors" });
-  }
+  const doctorCount = await Doctor.countDocuments();
+  res.status(200).json({ count: doctorCount });
 });
 router.get("/allDoctors", async (req, res) => {
   const doctors = await Doctor.find();
@@ -58,31 +77,21 @@ router.get("/allDoctors", async (req, res) => {
   res.json(doctors);
 });
 router.get("/doctor/bySpecialty/:specialty", async (req, res) => {
-  const specialty = req.params.specialty;
-  try {
-    const doctors = await Doctor.find({
-      specialty: { $regex: new RegExp(specialty, "i") },
-    });
-    res.status(200).json(doctors);
-  } catch (error) {
-    console.error(error);
-    res.status(500).json({ message: "Server Error" });
-  }
+  const specialty = validateString(req.params.specialty, "Specialty", {
+    maxLength: LIMITS.DOCTOR_SPECIALTY_MAX,
+  });
+  const doctors = await Doctor.find({
+    specialty: { $regex: new RegExp(escapeRegExp(specialty), "i") },
+  });
+  res.status(200).json(doctors);
 });
 
 router.get("/getDoctor/:id", async (req, res) => {
-  const doctorId = req.params.id;
-  //   const doctor = await Doctor.findById(doctorId);
-  //   res.status(200).json(doctor);
-  try {
-    const doctor = await Doctor.findById(doctorId);
-    if (!doctor) {
-      return res.status(404).json({ message: "Doctor not found" });
-    }
-    res.status(200).json(doctor);
-  } catch (error) {
-    console.error(error);
-    res.status(500).json({ message: "Server Error" });
+  const doctorId = validateObjectId(req.params.id, "Doctor ID");
+  const doctor = await Doctor.findById(doctorId);
+  if (!doctor) {
+    return res.status(404).json({ message: "Doctor not found" });
   }
+  res.status(200).json(doctor);
 });
 module.exports = router;

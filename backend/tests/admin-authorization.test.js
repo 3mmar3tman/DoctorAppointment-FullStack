@@ -120,6 +120,7 @@ test("department creation rejects unauthenticated and non-admin callers", async 
 });
 
 test("department creation allows an authenticated admin and preserves its response", async (t) => {
+  t.mock.method(Departments, "findOne", async () => null);
   const save = t.mock.method(Departments.prototype, "save", async function () {
     return this;
   });

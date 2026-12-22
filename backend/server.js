@@ -77,6 +77,10 @@ app.use((req, res) => {
 
 // Global error handler (for unexpected server errors)
 app.use((err, req, res, next) => {
+  if (res.headersSent) {
+    return next(err);
+  }
+
   if (err.type === "entity.parse.failed") {
     return res.status(400).json({ message: "Invalid JSON body." });
   }
@@ -101,6 +105,12 @@ app.use((err, req, res, next) => {
     err.statusCode < 500
   ) {
     return res.status(err.statusCode).json({ message: err.publicMessage });
+  }
+
+  if (err.code === 11000 || err.code === "11000") {
+    return res
+      .status(409)
+      .json({ message: "A record with these details already exists." });
   }
 
   if (err.name === "ValidationError" || err.name === "CastError") {

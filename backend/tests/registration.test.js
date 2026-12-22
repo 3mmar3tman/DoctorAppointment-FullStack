@@ -131,6 +131,28 @@ for (const { title, payload } of registrationCases) {
   });
 }
 
+test("registration rejects an existing normalized email before hashing or creating", async (t) => {
+  let queriedEmail;
+  t.mock.method(User, "findOne", async ({ email }) => {
+    queriedEmail = email;
+    return { _id: TEST_USER_ID, email };
+  });
+  const create = t.mock.method(User, "create", async () => {
+    throw new Error("create should not run for an existing user");
+  });
+
+  const response = await postJson("/user/register", {
+    name: "Existing User",
+    email: "  Existing@Example.COM ",
+    password: "test-password",
+  });
+
+  assert.equal(response.status, 400);
+  assert.deepEqual(response.body, { message: "User already exists" });
+  assert.equal(queriedEmail, "existing@example.com");
+  assert.equal(create.mock.callCount(), 0);
+});
+
 test("registration returns a safe 500 when the database fails", async (t) => {
   t.mock.method(console, "error", () => {});
   t.mock.method(User, "findOne", async () => {

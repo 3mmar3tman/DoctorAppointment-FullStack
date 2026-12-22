@@ -5,8 +5,12 @@ const mongoose = require("mongoose");
 const conectDB = require("../config/db");
 const { ROLES } = require("../constants/roles");
 const User = require("../models/UserSchema");
+const {
+  EMAIL_PATTERN,
+  LIMITS,
+  normalizeEmail,
+} = require("../utils/validation");
 
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MINIMUM_PASSWORD_LENGTH = 12;
 
 class AdminProvisioningError extends Error {}
@@ -23,8 +27,11 @@ const validateAdminInput = ({ name, email, password } = {}) => {
     throw new AdminProvisioningError("Name, email, and password are required.");
   }
 
-  const normalizedEmail = email.trim();
-  if (!EMAIL_PATTERN.test(normalizedEmail)) {
+  const normalizedEmail = normalizeEmail(email);
+  if (
+    normalizedEmail.length > LIMITS.EMAIL_MAX ||
+    !EMAIL_PATTERN.test(normalizedEmail)
+  ) {
     throw new AdminProvisioningError("A valid email address is required.");
   }
 

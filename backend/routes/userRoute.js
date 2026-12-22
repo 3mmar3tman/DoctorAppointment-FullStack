@@ -4,6 +4,14 @@ const User = require("../models/UserSchema");
 const { signToken } = require("../utils/jwt");
 const { ROLES } = require("../constants/roles");
 const {
+  LIMITS,
+  isDuplicateKeyError,
+  requireObjectBody,
+  validateEmail,
+  validatePassword,
+  validateString,
+} = require("../utils/validation");
+const {
   registrationLimiter,
   signinLimiter,
 } = require("../config/rateLimit");
@@ -11,20 +19,34 @@ const router = express.Router();
 
 // Register a new use
 router.post("/register", registrationLimiter, async (req, res) => {
-  const { name, email, password } = req.body;
-  if (!name || !email || !password)
-    return res.status(400).json({ msg: "Please enter all fields" });
+  const body = requireObjectBody(req.body);
+  const name = validateString(body.name, "Name", {
+    maxLength: LIMITS.USER_NAME_MAX,
+  });
+  const email = validateEmail(body.email, "Email");
+  const password = validatePassword(body.password, "Password");
 
   const existingUser = await User.findOne({ email });
-  if (existingUser) return res.status(400).json({ msg: "User already exists" });
+  if (existingUser) {
+    return res.status(400).json({ message: "User already exists" });
+  }
 
   const hashedPassword = await bcrypt.hash(password, 10);
-  const newUser = await User.create({
-    name,
-    email,
-    password: hashedPassword,
-    role: ROLES.USER,
-  });
+  let newUser;
+  try {
+    newUser = await User.create({
+      name,
+      email,
+      password: hashedPassword,
+      role: ROLES.USER,
+    });
+  } catch (error) {
+    if (isDuplicateKeyError(error)) {
+      return res.status(400).json({ message: "User already exists" });
+    }
+    throw error;
+  }
+
   const token = signToken({
     email: newUser.email,
     id: newUser._id,
@@ -44,9 +66,12 @@ router.post("/register", registrationLimiter, async (req, res) => {
 });
 
 router.post("/signin", signinLimiter, async (req, res) => {
-  const { email, password } = req.body;
-  if (!email || !password)
-    return res.status(400).json({ message: "Email and password are required" });
+  const body = requireObjectBody(req.body);
+  const email = validateEmail(body.email, "Email");
+  const password = validateString(body.password, "Password", {
+    trim: false,
+    maxLength: 1024,
+  });
 
   const user = await User.findOne({ email });
   if (!user) return res.status(401).json({ message: "Invalid credentials" });

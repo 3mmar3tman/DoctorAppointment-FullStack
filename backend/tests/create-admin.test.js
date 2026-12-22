@@ -108,6 +108,39 @@ test("admin creation hashes the password with bcrypt cost 10 and returns no pass
   assert.equal(Object.hasOwn(admin, "password"), false);
 });
 
+test("admin creation normalizes email consistently with public registration", async () => {
+  const queries = [];
+  let createdUser;
+  const admin = await createInitialAdmin(
+    {
+      name: "  Test Admin  ",
+      email: "  Admin@Example.COM ",
+      password: TEST_PASSWORD,
+    },
+    {
+      userModel: {
+        findOne: async (query) => {
+          queries.push(query);
+          return null;
+        },
+        create: async (userData) => {
+          createdUser = userData;
+          return { _id: TEST_ADMIN_ID, ...userData };
+        },
+      },
+      hashPassword: async () => TEST_HASH,
+    }
+  );
+
+  assert.deepEqual(queries, [
+    { role: ROLES.ADMIN },
+    { email: "admin@example.com" },
+  ]);
+  assert.equal(createdUser.name, "Test Admin");
+  assert.equal(createdUser.email, "admin@example.com");
+  assert.equal(admin.email, "admin@example.com");
+});
+
 test("an existing admin prevents another admin and closes the database", async () => {
   let createCalled = false;
   let hashCalled = false;

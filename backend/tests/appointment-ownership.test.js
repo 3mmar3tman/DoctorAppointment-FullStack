@@ -8,6 +8,7 @@ process.env.SECRET_KEY = "appointment-ownership-test-secret";
 const { ROLES } = require("../constants/roles");
 const { signToken } = require("../utils/jwt");
 const Appointment = require("../models/AppointmentSchema");
+const Doctor = require("../models/DoctorSchema");
 const { app } = require("../server");
 
 const USER_ID = "507f1f77bcf86cd799439011";
@@ -71,6 +72,7 @@ const request = (path, method, payload) =>
 
 test("booking ignores a supplied owner and uses the authenticated user", async (t) => {
   let createdAppointment;
+  t.mock.method(Doctor, "exists", async () => ({ _id: DOCTOR_ID }));
   t.mock.method(Appointment, "create", async (appointment) => {
     createdAppointment = appointment;
     return appointment;
@@ -79,7 +81,7 @@ test("booking ignores a supplied owner and uses the authenticated user", async (
   const response = await request("/appointment/bookAppointment", "POST", {
     user: OTHER_USER_ID,
     doctor: DOCTOR_ID,
-    date: "2027-01-15T10:00:00.000Z",
+    date: "2099-01-15T10:00:00.000Z",
     reason: "Consultation",
   });
 
